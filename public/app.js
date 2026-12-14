@@ -29,7 +29,8 @@ let pendingCount = 0;
 let testMode = false;
 
 async function api(method, path, body) {
-  const res = await fetch('/api' + path, {
+  const [pth, qs] = path.split('?');
+  const res = await fetch('/api/' + pth.replace(/^\//, '').replace(/\//g, '__') + (qs ? '?' + qs : ''), {
     method,
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'ag' },
     body: body ? JSON.stringify(body) : undefined,
@@ -201,7 +202,7 @@ async function monitorView() {
   const tile = (n, l, alert) => h('div', { class: 'tile' + (alert ? ' alert' : '') }, h('div', { class: 'n' }, n), h('div', { class: 'l' }, l));
   root.append(
     h('div', { class: 'tiles' },
-      tile(gbp(t.active_pence), `Outstanding (${t.active_n} cards)`),
+      tile(gbp(t.active_pence), `Outstanding (${t.active_n} ${t.active_n === 1 ? 'card' : 'cards'})`),
       tile(gbp(td.issued_pence), `Sold today (${td.issued_n})`),
       tile(gbp(td.redeemed_pence), `Redeemed today (${td.redeemed_n})`),
       tile(gbp(t.redeemed_pence), `Redeemed in total (${t.redeemed_n})`),

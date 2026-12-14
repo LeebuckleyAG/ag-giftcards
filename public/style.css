@@ -55,3 +55,50 @@ tr.click { cursor: pointer; } tr.click:hover { background: #f3f6fc; }
 .right { text-align: right; }
 .sp { height: 8px; }
 @media (max-width: 600px) { .code-in { font-size: 20px; } .result .amt { font-size: 36px; } }
+
+/* ---------- glass ---------- */
+body {
+  background:
+    radial-gradient(900px 520px at 8% -8%, rgba(23, 50, 92, .22), transparent 60%),
+    radial-gradient(760px 480px at 100% 4%, rgba(200, 16, 46, .14), transparent 58%),
+    radial-gradient(900px 600px at 55% 110%, rgba(23, 50, 92, .16), transparent 60%),
+    #eef2f9;
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+.top {
+  background: rgba(13, 34, 64, .82);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, .18);
+  position: sticky; top: 0; z-index: 5;
+}
+.panel, .tile {
+  background: rgba(255, 255, 255, .58);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, .75);
+  box-shadow: 0 8px 30px rgba(13, 34, 64, .10), inset 0 1px 0 rgba(255, 255, 255, .8);
+  border-radius: 16px;
+}
+.tile { padding: 16px; }
+.tile.alert { border-color: rgba(179, 38, 30, .55); background: rgba(253, 243, 242, .65); }
+input, select, textarea {
+  background: rgba(255, 255, 255, .72);
+  border: 1px solid rgba(13, 34, 64, .14);
+  border-radius: 10px;
+}
+.tabs button {
+  background: rgba(255, 255, 255, .55);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, .8);
+  border-radius: 999px;
+}
+.tabs button.on { background: rgba(13, 34, 64, .92); color: #fff; border-color: rgba(13, 34, 64, .92); }
+button.secondary { background: rgba(255, 255, 255, .6); border-color: rgba(13, 34, 64, .25); }
+.result { border-radius: 16px; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.result.active { background: rgba(236, 249, 240, .72); }
+.result.bad { background: rgba(253, 240, 239, .72); }
+.msg { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-radius: 12px; }
+tr.click:hover { background: rgba(255, 255, 255, .5); }
+th, td { border-bottom-color: rgba(13, 34, 64, .08); }

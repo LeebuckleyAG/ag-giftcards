@@ -317,3 +317,14 @@ test('test mode: PIN works only while unconfigured, rate limited, switches off w
     process.env.WEBHOOK_SECRET = saved.w;
   }
 });
+
+test('single-segment API paths (as used on Vercel) reach the same routes', async () => {
+  const cs = await as('cs@t.test');
+  const issued = await cs.call('POST', '/api/cards__issue', { value_pence: 1500 });
+  assert.equal(issued.status, 200);
+  const look = await cs.call('GET', `/api/cards__lookup?code=${issued.body.cards[0].code}`);
+  assert.equal(look.status, 200);
+  assert.equal((await cs.call('POST', '/api/cards__void', { code: issued.body.cards[0].code, reason: 'path test' })).status, 200);
+  const wh = await new Client().call('POST', '/api/webhooks__order', { order: { order_ref: 'SEG-1' } }, { 'x-webhook-secret': 'whsec', 'x-requested-with': '' });
+  assert.equal(wh.status, 200);
+});

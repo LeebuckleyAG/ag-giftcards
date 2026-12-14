@@ -21,7 +21,7 @@ One ledger, two ways to spend a card: in store (portal) and online (commercetool
    deactivates it; an online order using it marks the card redeemed. If the same card turns up on a second order the
    Monitor tab raises a double-spend alert.
 4. Gift card products: create SKUs matching `lib/config.js` (default AG-GC-10/15/20/25/50) or set `GC_SKU_MAP`.
-   Point a commercetools subscription (order messages) at `POST /api/webhooks/order` with header `x-webhook-secret`.
+   Point a commercetools subscription (order messages) at `POST /api/webhooks__order` (single path segment: Vercel does not route deeper API paths here) with header `x-webhook-secret`.
    It only issues once the order's paymentState is Paid. Until it is wired, CS issues cards by hand on the Issue tab.
 
 ## Not done
