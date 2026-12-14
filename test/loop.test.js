@@ -226,3 +226,57 @@ test('users: must change temp password; admin can reset/disable', async () => {
   await admin.call('POST', '/api/users/active', { id: created.body.user.id, active: false });
   assert.equal((await nu.call('GET', '/api/me')).status, 401, 'disabled user kicked out immediately');
 });
+
+test('self-service access request: domain-locked, pending until an admin approves', async () => {
+  const anon = new Client();
+  const good = { email: 'Sam.Smith@AmericanGolf.co.uk', name: 'Sam Smith', password: 'my-own-long-password' };
+  assert.equal((await anon.call('POST', '/api/signup', { ...good, email: 'sam@gmail.com' })).status, 400, 'other domains rejected');
+  assert.equal((await anon.call('POST', '/api/signup', { ...good, email: 'sam@americangolf.co.uk.evil.com' })).status, 400, 'suffix trick rejected');
+  assert.equal((await anon.call('POST', '/api/signup', { ...good, password: 'short' })).status, 400);
+  assert.equal((await anon.call('POST', '/api/signup', { ...good, role: 'admin' })).status, 200, 'extra role field is ignored');
+
+  // generic answer when the address is already registered, and the original password is not overwritten
+  const dup = await anon.call('POST', '/api/signup', { ...good, password: 'a-different-password-1' });
+  assert.equal(dup.status, 200);
+
+  // cannot sign in yet, with a clear message only once the password is right
+  const c = new Client();
+  assert.equal((await c.login('sam.smith@americangolf.co.uk', 'wrong-password-here')).status, 401);
+  const pend = await c.login('sam.smith@americangolf.co.uk', 'my-own-long-password');
+  assert.equal(pend.status, 403);
+  assert.match(pend.body.error, /approval/);
+  assert.equal((await c.login('sam.smith@americangolf.co.uk', 'a-different-password-1')).status, 401, 'duplicate request did not replace the password');
+
+  const admin = await as('admin@t.test');
+  const cs = await as('cs@t.test');
+  assert.equal((await cs.call('POST', '/api/users/approve', { id: 1, role: 'store', store: 'X' })).status, 403, 'only admins approve');
+  const me = await admin.call('GET', '/api/me');
+  assert.ok(me.body.pending_count >= 1);
+  const list = await admin.call('GET', '/api/users');
+  const row = list.body.users.find((u) => u.email === 'sam.smith@americangolf.co.uk');
+  assert.equal(row.pending, true);
+  assert.equal((await admin.call('POST', '/api/users/approve', { id: row.id, role: 'store' })).status, 400, 'store needed');
+  assert.equal((await admin.call('POST', '/api/users/approve', { id: row.id, role: 'store', store: 'Warrington' })).status, 200);
+
+  const ok = await c.login('sam.smith@americangolf.co.uk', 'my-own-long-password');
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.user.role, 'store');
+  assert.equal(ok.body.user.must_change, false, 'keeps the password they chose');
+  assert.equal((await c.call('GET', '/api/cards/lookup?code=AAAA-BBBB-CCCC')).status, 404, 'can use the store screen');
+  assert.equal((await c.call('GET', '/api/summary')).status, 403);
+
+  // reject removes only pending requests
+  await anon.call('POST', '/api/signup', { email: 'drop@americangolf.co.uk', name: 'Drop Me', password: 'another-long-password' });
+  const drop = (await admin.call('GET', '/api/users')).body.users.find((u) => u.email === 'drop@americangolf.co.uk');
+  assert.equal((await admin.call('POST', '/api/users/reject', { id: drop.id })).status, 200);
+  assert.equal((await admin.call('POST', '/api/users/reject', { id: row.id })).status, 404, 'cannot reject an approved user');
+});
+
+test('signup is throttled per IP', async () => {
+  const anon = new Client();
+  let last;
+  for (let i = 0; i < 6; i++) {
+    last = await anon.call('POST', '/api/signup', { email: `flood${i}@americangolf.co.uk`, name: 'Flood Test', password: 'flood-long-password-1' }, { 'x-forwarded-for': '203.0.113.9' });
+  }
+  assert.equal(last.status, 429);
+});

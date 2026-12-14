@@ -25,6 +25,7 @@ const parsePounds = (s) => {
 
 let me = null;
 let denominations = [];
+let pendingCount = 0;
 
 async function api(method, path, body) {
   const res = await fetch('/api' + path, {
@@ -62,8 +63,35 @@ function loginView() {
     h('label', {}, 'Email'), email,
     h('label', {}, 'Password'), pw,
     err,
-    h('button', { class: 'big' }, 'Sign in'));
+    h('button', { class: 'big' }, 'Sign in'),
+    h('p', { class: 'muted' }, 'No account yet? ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); showSignup = true; render(); } }, 'Request access')));
   return form;
+}
+
+
+let showSignup = false;
+function signupView() {
+  const err = h('div');
+  const email = h('input', { type: 'email', autocomplete: 'username', placeholder: 'you@americangolf.co.uk', required: true });
+  const name = h('input', { autocomplete: 'name', required: true });
+  const p1 = h('input', { type: 'password', autocomplete: 'new-password', required: true });
+  const p2 = h('input', { type: 'password', autocomplete: 'new-password', required: true });
+  return h('form', { class: 'panel login', onsubmit: async (e) => {
+    e.preventDefault();
+    err.replaceChildren();
+    if (p1.value !== p2.value) return err.replaceChildren(msg('err', 'Passwords do not match'));
+    try {
+      const r = await api('POST', '/signup', { email: email.value, name: name.value, password: p1.value });
+      $app.replaceChildren(h('div', { class: 'panel login' }, h('h2', {}, 'Request received'), msg('ok', r.message),
+        h('button', { class: 'secondary big', onclick: () => { showSignup = false; render(); } }, 'Back to sign in')));
+    } catch (x) { err.replaceChildren(msg('err', x.message)); }
+  } },
+    h('h2', {}, 'Request access'),
+    h('p', { class: 'muted' }, 'Company email addresses only. Choose your own password (12+ characters). An admin must approve you before you can sign in.'),
+    h('label', {}, 'Work email'), email, h('label', {}, 'Full name'), name,
+    h('label', {}, 'Choose a password'), p1, h('label', {}, 'Repeat password'), p2,
+    err, h('button', { class: 'big' }, 'Request access'),
+    h('p', { class: 'muted' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); showSignup = false; render(); } }, 'Back to sign in')));
 }
 
 function changePasswordView() {
@@ -256,6 +284,20 @@ async function usersView() {
   const secretBox = (title, pw) => h('div', { class: 'msg ok' }, `${title} Temporary password (shown once): `, h('span', { class: 'mono' }, pw), ' ', h('button', { class: 'secondary', onclick: () => copy(pw) }, 'Copy'));
   const { users } = await api('GET', '/users');
   const reload = () => render();
+  const pendingUsers = users.filter((u) => u.pending);
+  if (pendingUsers.length) {
+    root.append(h('div', { class: 'panel' }, h('h2', {}, 'Waiting for approval'),
+      h('p', { class: 'muted' }, 'Only approve someone you recognise. The email domain is checked, but nobody has proved they own that mailbox.'),
+      h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Email', 'Role', 'Store', ''].map((x) => h('th', {}, x)))),
+        h('tbody', {}, pendingUsers.map((u) => {
+          const r = h('select', {}, ...['store', 'cs', 'admin'].map((x) => h('option', { value: x }, x)));
+          const st = h('input', { placeholder: 'Store name' });
+          return h('tr', {}, h('td', {}, u.name), h('td', {}, u.email), h('td', {}, r), h('td', {}, st),
+            h('td', { class: 'right' },
+              h('button', { onclick: async () => { try { await api('POST', '/users/approve', { id: u.id, role: r.value, store: st.value }); pendingCount = Math.max(0, pendingCount - 1); render(); } catch (x) { out.replaceChildren(msg('err', x.message)); window.scrollTo(0, 0); } } }, 'Approve'), ' ',
+              h('button', { class: 'danger', onclick: async () => { await api('POST', '/users/reject', { id: u.id }); pendingCount = Math.max(0, pendingCount - 1); render(); } }, 'Reject')));
+        })))));
+  }
   root.append(h('div', { class: 'panel' }, h('h2', {}, 'Add a user'),
     h('div', { class: 'row' }, email, name, role, store),
     h('button', { class: 'big', onclick: async () => {
@@ -263,7 +305,7 @@ async function usersView() {
       catch (x) { out.replaceChildren(msg('err', x.message)); }
     } }, 'Create user'), out),
     h('div', { class: 'panel' }, h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Email', 'Role', 'Store', 'Status', ''].map((x) => h('th', {}, x)))),
-      h('tbody', {}, users.map((u) => h('tr', {}, h('td', {}, u.name), h('td', {}, u.email), h('td', {}, u.role), h('td', {}, u.store || ''), h('td', {}, u.active ? 'active' : 'disabled'),
+      h('tbody', {}, users.filter((u) => !u.pending).map((u) => h('tr', {}, h('td', {}, u.name), h('td', {}, u.email), h('td', {}, u.role), h('td', {}, u.store || ''), h('td', {}, u.active ? 'active' : 'disabled'),
         h('td', { class: 'right' },
           h('button', { class: 'secondary', onclick: async () => { const r = await api('POST', '/users/reset', { id: u.id }); out.replaceChildren(secretBox(`Reset ${r.email}.`, r.temp_password)); window.scrollTo(0, 0); } }, 'Reset password'), ' ',
           u.id !== me.id ? h('button', { class: u.active ? 'danger' : 'secondary', onclick: async () => { await api('POST', '/users/active', { id: u.id, active: !u.active }); reload(); } }, u.active ? 'Disable' : 'Enable') : null)))))));
@@ -274,12 +316,12 @@ async function usersView() {
 let tab = null;
 async function render() {
   $who.replaceChildren();
-  if (!me) return $app.replaceChildren(loginView());
+  if (!me) return $app.replaceChildren(showSignup ? signupView() : loginView());
   $who.append(h('span', {}, `${me.name}${me.store ? ' · ' + me.store : ''} (${me.role})`),
     h('button', { class: 'secondary', onclick: async () => { await api('POST', '/logout'); me = null; tab = null; render(); } }, 'Sign out'));
   if (me.must_change) return $app.replaceChildren(changePasswordView());
 
-  const tabs = me.role === 'store' ? [['check', 'Check / redeem']] : [['monitor', 'Monitor'], ['check', 'Check / redeem'], ['cards', 'Cards'], ['issue', 'Issue'], ...(me.role === 'admin' ? [['users', 'Users']] : [])];
+  const tabs = me.role === 'store' ? [['check', 'Check / redeem']] : [['monitor', 'Monitor'], ['check', 'Check / redeem'], ['cards', 'Cards'], ['issue', 'Issue'], ...(me.role === 'admin' ? [['users', pendingCount ? `Users (${pendingCount} waiting)` : 'Users']] : [])];
   if (!tab || !tabs.find(([k]) => k === tab)) tab = tabs[0][0];
   const body = h('div');
   const nav = tabs.length > 1 ? h('div', { class: 'tabs' }, tabs.map(([k, label]) => h('button', { class: k === tab ? 'on' : '', onclick: () => { tab = k; render(); } }, label))) : null;
@@ -293,7 +335,7 @@ async function render() {
 async function boot() {
   try {
     const r = await api('GET', '/me');
-    me = r.user; denominations = r.denominations;
+    me = r.user; denominations = r.denominations; pendingCount = r.pending_count || 0;
   } catch { me = null; }
   render();
 }
