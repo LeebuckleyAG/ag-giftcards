@@ -26,6 +26,7 @@ const parsePounds = (s) => {
 let me = null;
 let denominations = [];
 let pendingCount = 0;
+let testMode = false;
 
 async function api(method, path, body) {
   const res = await fetch('/api' + path, {
@@ -46,6 +47,20 @@ const pill = (state) => h('span', { class: 'pill ' + state }, state);
 const copy = (text) => navigator.clipboard?.writeText(text);
 
 // ---------- login / password ----------
+function pinForm() {
+  const err = h('div');
+  const pin = h('input', { class: 'code-in', inputmode: 'numeric', autocomplete: 'off', maxlength: '4', placeholder: '····', type: 'password' });
+  const go = async () => {
+    err.replaceChildren();
+    try { const r = await api('POST', '/pin', { pin: pin.value }); me = r.user; await boot(); }
+    catch (x) { err.replaceChildren(msg('err', x.message)); }
+  };
+  pin.addEventListener('keydown', (e) => e.key === 'Enter' && go());
+  return h('div', { class: 'panel login' },
+    h('div', { class: 'msg warn' }, 'TEST MODE. Do not use for real customers: anything created here is throwaway.'),
+    h('h2', {}, 'Enter test PIN'), pin, err, h('button', { class: 'big', onclick: go }, 'Continue'));
+}
+
 function loginView() {
   const err = h('div');
   const email = h('input', { type: 'email', autocomplete: 'username', required: true });
@@ -316,7 +331,10 @@ async function usersView() {
 let tab = null;
 async function render() {
   $who.replaceChildren();
-  if (!me) return $app.replaceChildren(showSignup ? signupView() : loginView());
+  if (!me) {
+    if (showSignup) return $app.replaceChildren(signupView());
+    return $app.replaceChildren(...(testMode ? [pinForm()] : []), loginView());
+  }
   $who.append(h('span', {}, `${me.name}${me.store ? ' · ' + me.store : ''} (${me.role})`),
     h('button', { class: 'secondary', onclick: async () => { await api('POST', '/logout'); me = null; tab = null; render(); } }, 'Sign out'));
   if (me.must_change) return $app.replaceChildren(changePasswordView());
@@ -325,7 +343,7 @@ async function render() {
   if (!tab || !tabs.find(([k]) => k === tab)) tab = tabs[0][0];
   const body = h('div');
   const nav = tabs.length > 1 ? h('div', { class: 'tabs' }, tabs.map(([k, label]) => h('button', { class: k === tab ? 'on' : '', onclick: () => { tab = k; render(); } }, label))) : null;
-  $app.replaceChildren(...(nav ? [nav] : []), body);
+  $app.replaceChildren(...(testMode ? [h('div', { class: 'msg warn' }, 'TEST MODE: throwaway data only. Cards made here are not valid in stores or online. ', me.role === 'admin' ? h('button', { class: 'danger', onclick: async () => { if (confirm('Delete ALL cards and history?')) { await api('POST', '/test/reset'); render(); } } }, 'Wipe test data') : null)] : []), ...(nav ? [nav] : []), body);
   try {
     const views = { monitor: monitorView, check: checkView, cards: cardsView, issue: issueView, users: usersView };
     body.append(await views[tab]());
@@ -334,8 +352,11 @@ async function render() {
 
 async function boot() {
   try {
+    testMode = !!(await api('GET', '/mode')).test_mode;
+  } catch { /* ignore */ }
+  try {
     const r = await api('GET', '/me');
-    me = r.user; denominations = r.denominations; pendingCount = r.pending_count || 0;
+    me = r.user; denominations = r.denominations; pendingCount = r.pending_count || 0; testMode = !!r.test_mode;
   } catch { me = null; }
   render();
 }

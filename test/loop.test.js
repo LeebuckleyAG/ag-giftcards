@@ -280,3 +280,40 @@ test('signup is throttled per IP', async () => {
   }
   assert.equal(last.status, 429);
 });
+
+test('test mode: PIN works only while unconfigured, rate limited, switches off when configured', async () => {
+  const saved = { s: process.env.SESSION_SECRET, w: process.env.WEBHOOK_SECRET };
+  try {
+    // configured => no test mode, PIN endpoint does not exist
+    assert.equal((await new Client().call('GET', '/api/mode')).body.test_mode, false);
+    assert.equal((await new Client().call('POST', '/api/pin', { pin: '1738' })).status, 404);
+
+    delete process.env.SESSION_SECRET;
+    delete process.env.WEBHOOK_SECRET;
+    const c = new Client();
+    assert.equal((await c.call('GET', '/api/mode')).body.test_mode, true);
+    assert.equal((await c.call('POST', '/api/pin', { pin: '0000' }, { 'x-forwarded-for': '198.51.100.7' })).status, 401);
+    const ok = await c.call('POST', '/api/pin', { pin: '1738' }, { 'x-forwarded-for': '198.51.100.8' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.user.role, 'admin');
+    const issued = await c.call('POST', '/api/cards/issue', { value_pence: 1000 });
+    assert.equal(issued.status, 200);
+    assert.match(issued.body.cards[0].note, /\[TEST\]/, 'test cards are labelled');
+    assert.equal((await c.call('POST', '/api/test/reset')).status, 200);
+    assert.equal((await c.call('GET', '/api/summary')).body.totals.issued_n, 0, 'wiped');
+
+    // brute force: 5 wrong PINs from one IP locks that IP
+    const b = new Client();
+    for (let i = 0; i < 5; i++) assert.equal((await b.call('POST', '/api/pin', { pin: '1111' }, { 'x-forwarded-for': '198.51.100.99' })).status, 401);
+    assert.equal((await b.call('POST', '/api/pin', { pin: '1738' }, { 'x-forwarded-for': '198.51.100.99' })).status, 429);
+
+    // setting a webhook secret (real config) turns test mode off again
+    process.env.WEBHOOK_SECRET = 'whsec';
+    assert.equal((await new Client().call('GET', '/api/mode')).body.test_mode, false);
+    assert.equal((await new Client().call('POST', '/api/pin', { pin: '1738' }, { 'x-forwarded-for': '198.51.100.8' })).status, 404);
+    assert.equal((await c.call('POST', '/api/test/reset')).status, 401, 'old test session stops working once secrets are set');
+  } finally {
+    process.env.SESSION_SECRET = saved.s;
+    process.env.WEBHOOK_SECRET = saved.w;
+  }
+});

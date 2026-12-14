@@ -6,8 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { setDb, pgliteAdapter } from '../lib/db.js';
 
-process.env.SESSION_SECRET ||= 'dev-secret-dev-secret-dev-secret-dev-secret';
-process.env.WEBHOOK_SECRET ||= 'dev-webhook';
+if (process.env.DEV_TEST_MODE !== '1') {
+  process.env.SESSION_SECRET ||= 'dev-secret-dev-secret-dev-secret-dev-secret';
+  process.env.WEBHOOK_SECRET ||= 'dev-webhook';
+}
 process.env.COOKIE_INSECURE = '1';
 setDb(await pgliteAdapter(PGlite));
 const { handle, createUser } = await import('../lib/handler.js');
